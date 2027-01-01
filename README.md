@@ -1,6 +1,6 @@
 # PortfoGram-k8s
 
-PortfoGram은 Spring Boot 3.2와 Java 17로 만든 개발자 포트폴리오 공유 플랫폼입니다. API, 인증, 통계 배치 세 서비스를 별도로 빌드하고 배포합니다.
+PortfoGram은 Spring Boot 4.0과 Java 17로 만든 개발자 포트폴리오 공유 플랫폼입니다. API, 인증, 통계 배치 세 서비스를 별도로 빌드하고 배포합니다.
 
 ## 모듈 구성
 

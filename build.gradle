@@ -1,8 +1,8 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
-    id 'org.springframework.boot' version '3.2.0' apply false
-    id 'io.spring.dependency-management' version '1.0.15.RELEASE' apply false
+    id 'org.springframework.boot' version '4.0.11' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
 }
 
 subprojects {
@@ -25,7 +25,7 @@ subprojects {
 
     dependencyManagement {
         imports {
-            mavenBom "org.springframework.boot:spring-boot-dependencies:3.2.0"
+            mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
         }
     }
 
@@ -33,6 +33,7 @@ subprojects {
         compileOnly 'org.projectlombok:lombok'
         annotationProcessor 'org.projectlombok:lombok'
         testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     }
 
     // dependencies는 메타데이터만 조회하므로 Docker 빌드에 필요한 외부 JAR도 미리 받는다.

@@ -1,11 +1,12 @@
 FROM alpine:3.21 AS download
-ARG OTEL_AGENT_VERSION="2.10.0"
+ARG OTEL_AGENT_VERSION="2.34.0"
 RUN apk add --no-cache curl \
     && curl --silent --fail -L \
     "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar" \
-    -o "/tmp/opentelemetry-javaagent.jar"
+    -o "/tmp/opentelemetry-javaagent.jar" \
+    && echo "da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d  /tmp/opentelemetry-javaagent.jar" | sha256sum -c -
 
-FROM --platform=$BUILDPLATFORM gradle:7.6.1-jdk17 AS build
+FROM --platform=$BUILDPLATFORM gradle:8.14-jdk17 AS build
 WORKDIR /home/gradle/src
 ENV GRADLE_USER_HOME=/home/gradle/cache
 COPY --chown=gradle:gradle gradle/ gradle/
@@ -21,17 +22,17 @@ COPY --chown=gradle:gradle common/src/ common/src/
 COPY --chown=gradle:gradle portfogram-batch/src/ portfogram-batch/src/
 RUN ./gradlew :portfogram-batch:bootJar --no-daemon \
     && cp portfogram-batch/build/libs/*.jar app.jar \
-    && java -Djarmode=layertools -jar app.jar extract
+    && java -Djarmode=tools -jar app.jar extract --layers --launcher --destination layers
 
 FROM eclipse-temurin:17-jre-jammy AS runtime
 WORKDIR /app
 RUN groupadd --system --gid 1000 app \
     && useradd --system --uid 1000 --gid app app
 COPY --from=download --chown=1000:1000 /tmp/opentelemetry-javaagent.jar /app/opentelemetry-javaagent.jar
-COPY --from=build --chown=1000:1000 /home/gradle/src/dependencies/ ./
-COPY --from=build --chown=1000:1000 /home/gradle/src/spring-boot-loader/ ./
-COPY --from=build --chown=1000:1000 /home/gradle/src/snapshot-dependencies/ ./
-COPY --from=build --chown=1000:1000 /home/gradle/src/application/ ./
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/dependencies/ ./
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/spring-boot-loader/ ./
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/snapshot-dependencies/ ./
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/application/ ./
 USER 1000:1000
 ENTRYPOINT ["java", \
     "-XX:MaxRAMPercentage=60.0", \

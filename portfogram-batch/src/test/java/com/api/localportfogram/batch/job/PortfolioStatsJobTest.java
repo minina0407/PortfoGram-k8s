@@ -5,17 +5,17 @@ import com.api.localportfogram.auth.utils.WebConfig;
 import com.api.localportfogram.config.SwaggerConfig;
 import com.api.localportfogram.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
-import org.springframework.batch.core.Job;
-import org.springframework.batch.core.JobParameters;
-import org.springframework.batch.core.explore.JobExplorer;
-import org.springframework.batch.core.launch.support.RunIdIncrementer;
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.job.parameters.RunIdIncrementer;
+import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
-import org.springframework.boot.autoconfigure.batch.JobExecutionExitCodeGenerator;
-import org.springframework.boot.autoconfigure.batch.JobLauncherApplicationRunner;
+import org.springframework.boot.batch.autoconfigure.JobExecutionExitCodeGenerator;
+import org.springframework.boot.batch.autoconfigure.JobLauncherApplicationRunner;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
         "test.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 })
 class PortfolioStatsJobTest {
-    @MockBean
+    @MockitoBean
     UserRepository users;
 
     @Test
@@ -49,19 +49,19 @@ class PortfolioStatsJobTest {
     @Test
     void bootRunsOnceThenCreatesNewInstancesAndReportsFailure(
             @Autowired JobLauncherApplicationRunner runner,
-            @Autowired JobExplorer explorer,
+            @Autowired JobRepository repository,
             @Autowired JobExecutionExitCodeGenerator exitCode) throws Exception {
         String name = "portfolioStatsSummaryJob";
-        assertThat(explorer.getJobInstances(name, 0, 10)).hasSize(1);
+        assertThat(repository.getJobInstances(name, 0, 10)).hasSize(1);
         assertThat(exitCode.getExitCode()).isZero();
 
         runner.run(new DefaultApplicationArguments());
-        assertThat(explorer.getJobInstances(name, 0, 10)).hasSize(2);
+        assertThat(repository.getJobInstances(name, 0, 10)).hasSize(2);
         assertThat(exitCode.getExitCode()).isZero();
 
         when(users.count()).thenThrow(new IllegalStateException("simulated count failure"));
         runner.run(new DefaultApplicationArguments());
-        assertThat(explorer.getJobInstances(name, 0, 10)).hasSize(3);
+        assertThat(repository.getJobInstances(name, 0, 10)).hasSize(3);
         assertThat(exitCode.getExitCode()).isNotZero();
     }
 }

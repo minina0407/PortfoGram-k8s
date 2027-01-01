@@ -22,6 +22,12 @@ PortfoGram-k8s/              # app repo (Gradle multi-module)
 | `portfogram-auth` | **RollingUpdate + Graceful Shutdown** | Kubernetes `Deployment` (`maxSurge: 1`, `maxUnavailable: 0`) | JWT 무상태 인증 서비스 → 빠른 순차 교체 + `preStop`/graceful 종료로 요청 유실 방지 |
 | `portfogram-batch` | **Kubernetes `CronJob`** | `batch/v1` `CronJob` (`concurrencyPolicy: Forbid`) | 상시 실행 불필요 → 정시 실행, 중복 실행 방지, `activeDeadlineSeconds`로 지연 작업 제한 |
 
+## Spring Batch 6 배포 전 확인
+
+기존 MySQL에 Spring Batch 5 실행 이력이 있으면 먼저 실패한 작업을 재실행해 완료하거나 중단 처리합니다. Batch 6에서는 이전 버전의 실패 작업을 이어서 실행할 수 없습니다.
+
+배치 실행이 멈춘 상태에서 [Spring Batch 6 마이그레이션 가이드](https://github.com/spring-projects/spring-batch/wiki/Spring-Batch-6.0-Migration-Guide#database-schema-changes)에 따라 시퀀스 테이블 이름을 `BATCH_JOB_SEQ`에서 `BATCH_JOB_INSTANCE_SEQ`로 변경합니다. 신규 DB는 Batch 6의 `schema-mysql.sql`을 사용합니다.
+
 ## 보안 및 CI/CD 기준
 
 - 모든 비밀값(DB, Redis, JWT, Slack Webhook)은 환경 변수로 주입하며, 클러스터에서는 External Secrets Operator(AWS Secrets Manager + IRSA)로 동기화합니다.
