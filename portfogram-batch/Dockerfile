@@ -1,21 +1,42 @@
-FROM --platform=linux/amd64 alpine:3.15 AS DOWNLOAD
-ARG OTEL_AGENT_VERSION="1.30.0"
-RUN apk --no-cache add curl \
+FROM alpine:3.21 AS download
+ARG OTEL_AGENT_VERSION="2.34.0"
+RUN apk add --no-cache curl \
     && curl --silent --fail -L \
     "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar" \
-    -o "/tmp/opentelemetry-javaagent.jar"
+    -o "/tmp/opentelemetry-javaagent.jar" \
+    && echo "da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d  /tmp/opentelemetry-javaagent.jar" | sha256sum -c -
 
-FROM --platform=$BUILDPLATFORM gradle:7.6.1-jdk17 AS BUILD
-ARG MYSQL_USERNAME
-ARG MYSQL_PASSWORD
-ENV SPRING_DATASOURCE_USERNAME=$MYSQL_USERNAME
-ENV SPRING_DATASOURCE_PASSWORD=$MYSQL_PASSWORD
-COPY --chown=gradle:gradle . /home/gradle/src
-RUN chmod +x /home/gradle/src/gradlew
+FROM --platform=$BUILDPLATFORM gradle:8.14-jdk17 AS build
 WORKDIR /home/gradle/src
-RUN gradle :portfogram-batch:build -x test --no-daemon
+ENV GRADLE_USER_HOME=/home/gradle/cache
+COPY --chown=gradle:gradle gradle/ gradle/
+COPY --chown=gradle:gradle gradlew settings.gradle build.gradle ./
+COPY --chown=gradle:gradle common/build.gradle common/
+COPY --chown=gradle:gradle portfogram-api/build.gradle portfogram-api/
+COPY --chown=gradle:gradle portfogram-auth/build.gradle portfogram-auth/
+COPY --chown=gradle:gradle portfogram-batch/build.gradle portfogram-batch/
+RUN chmod +x ./gradlew \
+    && ./gradlew dependencies --no-daemon :common:resolveBuildDependencies :portfogram-batch:resolveBuildDependencies
 
-FROM eclipse-temurin:17-jre-focal
-COPY --from=BUILD /home/gradle/src/portfogram-batch/build/libs/portfogram-batch-0.0.1-SNAPSHOT.jar /app.jar
-COPY --from=DOWNLOAD /tmp/opentelemetry-javaagent.jar /opentelemetry-javaagent.jar
-ENTRYPOINT ["java", "-javaagent:/opentelemetry-javaagent.jar", "-jar", "/app.jar"]
+COPY --chown=gradle:gradle common/src/ common/src/
+COPY --chown=gradle:gradle portfogram-batch/src/ portfogram-batch/src/
+RUN ./gradlew :portfogram-batch:bootJar --no-daemon \
+    && cp portfogram-batch/build/libs/*.jar app.jar \
+    && java -Djarmode=tools -jar app.jar extract --layers --launcher --destination layers
+
+FROM eclipse-temurin:17-jre-jammy AS runtime
+WORKDIR /app
+RUN groupadd --system --gid 1000 app \
+    && useradd --system --uid 1000 --gid app app
+COPY --from=download --chown=1000:1000 /tmp/opentelemetry-javaagent.jar /app/opentelemetry-javaagent.jar
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/dependencies/ ./
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/spring-boot-loader/ ./
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/snapshot-dependencies/ ./
+COPY --from=build --chown=1000:1000 /home/gradle/src/layers/application/ ./
+USER 1000:1000
+ENTRYPOINT ["java", \
+    "-XX:MaxRAMPercentage=60.0", \
+    "-XX:+ExitOnOutOfMemoryError", \
+    "-Djava.io.tmpdir=/tmp", \
+    "-javaagent:/app/opentelemetry-javaagent.jar", \
+    "org.springframework.boot.loader.launch.JarLauncher"]

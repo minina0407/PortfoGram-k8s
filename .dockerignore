@@ -1,12 +1,18 @@
 # Backend build artifacts
 target/
 build/
-
-# Gradle wrapper artifacts
-!.gradle/wrapper/gradle-wrapper.jar
+*/build/
+bin/
+*/bin/
+.gradle/
+.claude/
+docs/
+**/src/test/
+**/application-local.properties
 
 # Packaging artifacts
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.war
 *.ear
 *.zip

@@ -1,59 +1,86 @@
-name: Build portfogram-batch (build-only)
-# Build-only 전략:
-# - 이미지를 빌드하고 Docker Hub에 푸시하는 것까지만 수행
-# - manifest repo에 태그를 커밋하지 않음 → ArgoCD가 sync하지 않음
-# - 상시 실행되는 Deployment 없이, 필요할 때 k8s Job / CronJob으로 실행
-# - 예시: kubectl create job stats-batch --image=minimeisme/portfogram-batch:SHA -n portfogram
+name: Build and Verify portfogram-batch
+# Kubernetes CronJob으로 실행되는 배치 이미지입니다. (:latest 대신 불변 SHA 태그만 push)
 
 on:
+  pull_request:
+    paths:
+      - 'portfogram-batch/**'
+      - 'common/**'
+      - '.github/workflows/portfogram-batch.yml'
   push:
     branches:
       - main
     paths:
       - 'portfogram-batch/**'
       - 'common/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   DOCKER_REGISTRY: docker.io
   IMAGE_REPO: minimeisme/portfogram-batch
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
-
     steps:
       - name: Source code checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Run unit tests
+        run: ./gradlew :common:test :portfogram-batch:test :portfogram-batch:bootJar --no-daemon
+
+      - name: Verify Spring Batch metadata migration on MySQL 8.4
+        run: bash portfogram-batch/scripts/verify-mysql-migration.sh
+
+  build-scan-push:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Source code checkout
+        uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Build image for vulnerability scan
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./portfogram-batch/Dockerfile
+          load: true
+          push: false
+          tags: ${{ env.IMAGE_REPO }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: ${{ env.IMAGE_REPO }}:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
       - name: Docker registry login
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.DOCKER_REGISTRY }}
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./portfogram-batch/Dockerfile
-          push: true
-          tags: |
-            ${{ env.IMAGE_REPO }}:${{ github.sha }}
-            ${{ env.IMAGE_REPO }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Print usage guide
-        run: |
-          echo "Image built: ${{ env.IMAGE_REPO }}:${{ github.sha }}"
-          echo ""
-          echo "Run on-demand:"
-          echo "  kubectl create job portfolio-stats-$(date +%Y%m%d) \\"
-          echo "    --image=${{ env.IMAGE_REPO }}:${{ github.sha }} \\"
-          echo "    -n portfogram \\"
-          echo "    -- java -javaagent:/opentelemetry-javaagent.jar -jar /app.jar \\"
-          echo "       --spring.batch.job.names=portfolioStatsSummaryJob"
+      - name: Push immutable image tag
+        if: github.event_name != 'pull_request'
+        run: docker push ${{ env.IMAGE_REPO }}:${{ github.sha }}

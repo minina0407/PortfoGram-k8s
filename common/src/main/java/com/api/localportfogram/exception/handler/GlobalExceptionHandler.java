@@ -6,16 +6,12 @@ import com.api.localportfogram.exception.dto.Response;
 import jakarta.servlet.ServletException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
-
-
 
 @RestControllerAdvice
 public class GlobalExceptionHandler  {
@@ -42,11 +38,9 @@ public class GlobalExceptionHandler  {
     }
 
     @ExceptionHandler(BaseException.class)
-    @Nullable
     public final ResponseEntity<Response> handleException(BaseException e) {
         ExceptionEnum code= e.getCode();
         logger.error("Exception Occurred", e);
-        MDC.clear();
         return new ResponseEntity<>(response(code, e.getMessage()), code.getStatus());
     }
 
@@ -58,11 +52,9 @@ public class GlobalExceptionHandler  {
         return new ResponseEntity<>(response(code, e.getMessage()), code.getStatus());
     }
     @ExceptionHandler(Exception.class)
-    @Nullable
     public final ResponseEntity<Response> handleOtherException(Exception e)  {
         ExceptionEnum code = ExceptionEnum.RESPONSE_INTERNAL_SEVER_ERROR;
         logger.error("Unknown Internal Exception Occurred", e);
-        MDC.clear();
 
         return new ResponseEntity<>(response(code,e.getMessage()),  code.getStatus());
     }
