@@ -4,40 +4,27 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
 import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
-
-import java.util.UUID;
-
-public class MdcLoggingInterceptor implements HandlerInterceptor {
+public class MdcLoggingInterceptor implements AsyncHandlerInterceptor {
     @Override
-    public boolean preHandle(HttpServletRequest request,
-                             HttpServletResponse response,
-                             Object handler) throws Exception {
-        // HandlerMethod가 아닌 경우 (예: ResourceHttpRequestHandler) 처리
-        if (handler instanceof HandlerMethod) {
-            HandlerMethod handlerMethod = (HandlerMethod) handler;
-            String handlerName = handlerMethod.getMethod().getName();
-            String methodName = handlerMethod.getBeanType().getSimpleName();
-            String controllerInfo = methodName + "." + handlerName;
-            String traceId = UUID.randomUUID().toString();
-            MDC.put("traceId", traceId);
-            MDC.put("serviceName", controllerInfo);
-        } else {
-            // 정적 리소스 요청 등의 경우에도 traceId는 생성
-            String traceId = UUID.randomUUID().toString();
-            MDC.put("traceId", traceId);
-            MDC.put("serviceName", handler.getClass().getSimpleName());
-        }
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        String controllerInfo = handler instanceof HandlerMethod method
+                ? method.getBeanType().getSimpleName() + "." + method.getMethod().getName()
+                : handler.getClass().getSimpleName();
+        MDC.put("handler", controllerInfo);
         return true;
     }
 
     @Override
-    public void afterCompletion(HttpServletRequest request,
-                                HttpServletResponse response,
-                                Object handler,
-                                Exception ex) throws Exception {
-        MDC.clear();
+    public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response,
+                                               Object handler) {
+        MDC.remove("handler");
+    }
+
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+                                Object handler, Exception ex) {
+        MDC.remove("handler");
     }
 }
-

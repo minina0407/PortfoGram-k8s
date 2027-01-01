@@ -36,7 +36,7 @@ public class PortfolioService {
     private final PortfolioRepository portfolioRepository;
     private final UserService userService;
     private final PortfolioImageService portfolioImageService;
-    private final RedisTemplate redisTemplate;
+    private final RedisTemplate<String, Object> redisTemplate;
     private final StringRedisTemplate stringRedisTemplate;
     private final FollowService followService;
     private final ObjectMapper objectMapper;

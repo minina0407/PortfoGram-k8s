@@ -6,12 +6,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.Job;
 import org.springframework.batch.core.Step;
 import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.launch.support.RunIdIncrementer;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.batch.repeat.RepeatStatus;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
+
+import java.time.Instant;
 
 @Slf4j
 @Configuration
@@ -25,6 +28,7 @@ public class PortfolioStatsJob {
     @Bean
     public Job portfolioStatsSummaryJob() {
         return new JobBuilder("portfolioStatsSummaryJob", jobRepository)
+                .incrementer(new RunIdIncrementer())
                 .start(collectStatsStep())
                 .build();
     }
@@ -33,8 +37,15 @@ public class PortfolioStatsJob {
     public Step collectStatsStep() {
         return new StepBuilder("collectStatsStep", jobRepository)
                 .tasklet((contribution, chunkContext) -> {
+                    Instant executedAt = Instant.now();
                     long userCount = userRepository.count();
-                    log.info("[batch] portfolioStatsSummaryJob completed - total users: {}", userCount);
+                    contribution.incrementWriteCount(1);
+                    chunkContext.getStepContext().getStepExecution().getExecutionContext()
+                            .putLong("totalUsers", userCount);
+                    chunkContext.getStepContext().getStepExecution().getExecutionContext()
+                            .putString("executedAt", executedAt.toString());
+                    log.info("[batch] portfolioStatsSummaryJob completed: executedAt={}, totalUsers={}",
+                            executedAt, userCount);
                     return RepeatStatus.FINISHED;
                 }, transactionManager)
                 .build();
