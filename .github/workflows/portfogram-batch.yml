@@ -37,7 +37,10 @@ jobs:
           cache: gradle
 
       - name: Run unit tests
-        run: ./gradlew :common:test :portfogram-batch:test --no-daemon
+        run: ./gradlew :common:test :portfogram-batch:test :portfogram-batch:bootJar --no-daemon
+
+      - name: Verify Spring Batch metadata migration on MySQL 8.4
+        run: bash portfogram-batch/scripts/verify-mysql-migration.sh
 
   build-scan-push:
     needs: test
